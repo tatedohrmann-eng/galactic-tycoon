@@ -1,0 +1,68 @@
+<!DOCTYPE html><html><head><style>html,body{margin:0;background:#070a14;overflow:hidden}canvas{display:block}
+.lbl{position:absolute;color:#cfe3ff;font:600 15px system-ui;text-shadow:0 0 4px #000;transform:translate(-50%,0);white-space:nowrap}
+h1{position:absolute;left:24px;top:14px;margin:0;color:#7cc4ff;font:700 26px system-ui;letter-spacing:2px}</style></head><body>
+<script type="module">
+import * as THREE from './three.js';
+const view = new URLSearchParams(location.search).get('view');
+const data = await (await fetch('parts.json')).json();
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(devicePixelRatio); renderer.setSize(W,H);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x070a14);
+scene.add(new THREE.HemisphereLight(0xbfd4ff, 0x30283a, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(-3,5,-4); scene.add(sun);
+const sun2 = new THREE.DirectionalLight(0x88aaff, 0.8); sun2.position.set(4,2,5); scene.add(sun2);
+// backdrop stars
+{ const g=new THREE.BufferGeometry(), pts=[]; for(let i=0;i<4000;i++){const v=new THREE.Vector3().randomDirection().multiplyScalar(4000+Math.random()*1000); pts.push(v.x,v.y,v.z);} g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3)); scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false}))); }
+const box=new THREE.BoxGeometry(1,1,1), sph=new THREE.SphereGeometry(0.5,32,20), cyl=new THREE.CylinderGeometry(0.5,0.5,1,32); cyl.rotateZ(Math.PI/2);
+function addGroup(parts, offset, filter){
+  const grp=new THREE.Group();
+  for(const p of parts){
+    if(filter && !filter(p)) continue;
+    let geo=box, s=p.s.slice();
+    if(p.shape==='Ball'){geo=sph; const d=Math.min(...s); s=[d,d,d];}
+    else if(p.shape==='Cylinder'){geo=cyl; const d=Math.min(s[1],s[2]); s=[s[0],d,d];}
+    const col=new THREE.Color(p.c[0],p.c[1],p.c[2]);
+    let mat;
+    if(p.mat==='Neon') mat=new THREE.MeshBasicMaterial({color:col.clone().multiplyScalar(1.6)});
+    else if(p.mat==='ForceField') mat=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.25,depthWrite:false});
+    else mat=new THREE.MeshStandardMaterial({color:col,metalness:p.mat==='Metal'?0.55:0.1,roughness:p.mat==='Metal'?0.35:(p.mat==='Glass'?0.05:0.6)});
+    const op = p.mat==='Glass'? Math.min(1-p.t,0.45) : 1-p.t;
+    if(op<1){mat.transparent=true; mat.opacity=Math.max(op,0.05); mat.depthWrite=false;}
+    if(p.t>=0.99) continue;
+    const mesh=new THREE.Mesh(geo,mat);
+    const m=p.m, M=new THREE.Matrix4().set(m[0],m[1],m[2],p.p[0],m[3],m[4],m[5],p.p[1],m[6],m[7],m[8],p.p[2],0,0,0,1);
+    M.multiply(new THREE.Matrix4().makeScale(...s));
+    mesh.matrixAutoUpdate=false; mesh.matrix.copy(M); grp.add(mesh);
+  }
+  grp.position.set(...offset); scene.add(grp); return grp;
+}
+const labels=[];
+function label(text,pos){labels.push([text,new THREE.Vector3(...pos)]);}
+let cam;
+function title(t){const h=document.createElement('h1');h.textContent=t;document.body.appendChild(h);}
+if(view==='armor'){
+  const names={helmet:'Helmet',chest:'Chest plate',gauntlet:'Gauntlet',pack:'Pack'}; const floors=['Legion (floor 1)','Dominion (floor 2)','Eclipse (floor 3)'];
+  ['helmet','chest','gauntlet','pack'].forEach((pc,i)=>{[1,2,3].forEach(f=>{addGroup(data[`armor_${f}_${pc}`],[ (i-1.5)*-4.2, (2-f)*3.6, 0]);});});
+  [1,2,3].forEach(f=>label(floors[f-1],[9.6,(2-f)*3.6+0.3,0]));
+  addGroup(data.armor_void,[-9.6,0,0]); label('Voidsteel ingot',[-9.6,-1.2,0]);
+  ['helmet','chest','gauntlet','pack'].forEach((pc,i)=>label(names[pc],[(i-1.5)*-4.2,-6.4,0]));
+  cam=new THREE.PerspectiveCamera(32,W/H,0.1,10000); cam.position.set(-5,4,-30); cam.lookAt(0,-0.5,0); title('ARMOR OFF THE LINE');
+}
+if(view==='gear'){
+  const list=Object.keys(data).filter(k=>k.startsWith('gear_'));
+  list.forEach((k,i)=>{const col=i%4,row=Math.floor(i/4); const pos=[0,(1-row)*4.2,(col-1.5)*-7.2]; const g=addGroup(data[k],pos); if(k==='gear_PlasmaSword'){g.rotation.x=-Math.PI/2; g.position.y-=0.3; g.position.z+=1.8;} label(k.slice(5).replace(/([a-z])([A-Z])/g,'$1 $2'),[0,pos[1]-1.5,pos[2]-1.2]);});
+  cam=new THREE.PerspectiveCamera(30,W/H,0.1,10000); cam.position.set(34,4,-1.2); cam.lookAt(0,0,-1.2); title('BLASTERS & GEAR');
+}
+if(view==='pack'){ addGroup(data.rocketpack,[0,0,0]); cam=new THREE.PerspectiveCamera(30,W/H,0.1,1000); cam.position.set(4,2,7); cam.lookAt(0,-0.2,0.3); title('ROCKET PACK'); }
+if(view==='floor1'){ addGroup(data.base_floor1,[0,0,0]); cam=new THREE.PerspectiveCamera(45,W/H,0.1,10000); cam.position.set(-60,48,-78); cam.lookAt(2,4,6); title('FLOOR 1 - LEGION ARMOR WORKS'); }
+if(view==='full'){ addGroup(data.base_full,[0,0,0]); cam=new THREE.PerspectiveCamera(45,W/H,0.1,10000); cam.position.set(-95,90,-120); cam.lookAt(0,30,0); title('FULLY BUILT BASE (3 FLOORS)'); }
+if(view==='floor3'){ addGroup(data.base_full,[0,0,0],p=>p.p[1]<73); cam=new THREE.PerspectiveCamera(45,W/H,0.1,10000); cam.position.set(-55,105,-70); cam.lookAt(5,52,8); title('FLOOR 3 - ECLIPSE FORGE (roof hidden)'); }
+if(view==='world'){ addGroup(data.world,[0,0,0]); cam=new THREE.PerspectiveCamera(50,W/H,1,10000); cam.position.set(0,260,-330); cam.lookAt(0,-20,0); title('THE STATION'); }
+if(view==='hub'){ addGroup(data.world,[0,0,0]); cam=new THREE.PerspectiveCamera(55,W/H,1,10000); cam.position.set(0,24,70); cam.lookAt(0,14,0); title('THE HUB'); }
+const camLight=new THREE.DirectionalLight(0xffffff,0.9); camLight.position.copy(cam.position); scene.add(camLight); renderer.render(scene,cam);
+for(const [t,v] of labels){const p=v.clone().project(cam); const d=document.createElement('div'); d.className='lbl'; d.textContent=t; d.style.left=((p.x+1)/2*W)+'px'; d.style.top=((1-p.y)/2*H)+'px'; document.body.appendChild(d);}
+window.done=true;
+</script></body></html>

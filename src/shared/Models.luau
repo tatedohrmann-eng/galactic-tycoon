@@ -104,27 +104,50 @@ local function buildMeshTool(gearId: string, tool: Tool): BasePart?
 		return nil
 	end
 	local parts: { [string]: MeshPart } = {}
+	local original: { [string]: Vector3 } = {}
 	for _, d in src:GetDescendants() do
 		if d:IsA("MeshPart") then
-			-- the importer can add "_1" style suffixes; strip them back to the colour key
-			local key = string.gsub(d.Name, "_%d+$", "")
+			-- the importer adds "2", "3"... to repeated names; strip them back to the colour key
+			local key = string.gsub(d.Name, "_?%d+$", "")
 			if info.pieces[key] and not parts[key] then
 				parts[key] = d:Clone()
+				original[key] = d.Position
 			end
 		end
 	end
-	local handle = parts.Handle
-	if not handle then
+	if not parts.Handle then
 		return nil
 	end
+	-- The 3D Importer turns the file to face Roblox's front, which spins every mesh half a
+	-- turn inside its part. Spot that by comparing where the pieces landed with the design.
+	local flip = CFrame.new()
+	local far, farZ = nil, 0
+	for key, piece in info.pieces do
+		local dz = piece.center.Z - info.pieces.Handle.center.Z
+		if math.abs(dz) > math.abs(farZ) then
+			far, farZ = key, dz
+		end
+	end
+	if far and (original[far].Z - original.Handle.Z) * farZ < 0 then
+		flip = CFrame.Angles(0, math.pi, 0)
+	end
+
+	-- An invisible grip part at the design origin holds everything together.
 	local base = info.handle
+	local handle = Instance.new("Part")
 	handle.Name = "Handle"
-	handle.Size = info.pieces.Handle.size
+	handle.Size = Vector3.new(0.3, 0.8, 0.45)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.CanQuery = false
+	handle.Massless = true
 	handle.CFrame = CFrame.new()
 	handle.Parent = tool
+
 	local spinner: BasePart? = nil
 	for key, p in parts do
 		local colour = string.gsub(key, "^Spin_", "")
+		local piece = info.pieces[key]
 		p.Color = BlasterMeshes.colors[colour] or p.Color
 		p.Material = MESH_MATERIAL[colour] or Enum.Material.Metal
 		p.TextureID = ""
@@ -137,13 +160,9 @@ local function buildMeshTool(gearId: string, tool: Tool): BasePart?
 				child:Destroy()
 			end
 		end
-		if p == handle then
-			continue
-		end
-		local piece = info.pieces[key]
 		p.Size = piece.size
-		p.CFrame = CFrame.new(piece.center - base)
-		p.Name = key
+		p.CFrame = CFrame.new(piece.center - base) * flip
+		p.Name = if key == "Handle" then "Grip" else key
 		if string.sub(key, 1, 5) == "Spin_" and not spinner then
 			-- the barrel drum spins around its own centre line (the barrel axis, -Z)
 			spinner = p
@@ -154,13 +173,13 @@ local function buildMeshTool(gearId: string, tool: Tool): BasePart?
 			w.Part0 = handle
 			w.Part1 = p
 			w.C0 = CFrame.new(piece.center - base) * turn
-			w.C1 = turn
+			w.C1 = flip:Inverse() * turn
 			w.Parent = p
 		end
 		p.Parent = tool
 	end
 	for key, p in parts do
-		if p ~= handle and p ~= spinner then
+		if p ~= spinner then
 			local w = Instance.new("WeldConstraint")
 			w.Part0 = if string.sub(key, 1, 5) == "Spin_" and spinner then spinner else handle
 			w.Part1 = p

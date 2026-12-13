@@ -86,7 +86,6 @@ local function setLighting()
 	cc.TintColor = Color3.fromRGB(235, 238, 255)
 	cc.Parent = Lighting
 	Workspace.Gravity = 130 -- a little floaty, it's space
-	Workspace.FallenPartsDestroyHeight = -400
 end
 
 local function buildSpace(folder: Folder)

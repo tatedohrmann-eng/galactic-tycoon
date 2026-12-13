@@ -107,3 +107,15 @@ and name it `Gear_<id>` (like `Gear_RotaryCannon`), `Armor_<floor>_<piece>` (lik
 
 **Add a blaster:** copy a block in `GearData.luau`, change the id, stats, price and parts.
 **Add a base button:** copy a line in `TycoonData.luau`.
+
+## Smooth weapon meshes
+
+All 12 weapons have sculpted, high-detail meshes in `meshes/GalacticBlasters.glb`
+(made by `tools/gen_meshes.py` from the designs in `tools/blaster_designs.py`).
+
+To turn them on, import the file once in Studio:
+1. Home > Import 3D (or File > Import 3D), pick `GalacticBlasters.glb`, then Import.
+2. Drag the imported model `GalacticBlasters` into **ReplicatedStorage**.
+
+The game finds `ReplicatedStorage.GalacticBlasters.Gear_<id>` and uses the meshes, adding
+the glowing parts and the muzzle itself. Without the import, the block versions are used.

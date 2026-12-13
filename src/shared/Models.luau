@@ -4,6 +4,7 @@
 
 local GearData = require(script.Parent.GearData)
 local TycoonData = require(script.Parent.TycoonData)
+local BlasterMeshes = require(script.Parent.BlasterMeshes)
 
 local Models = {}
 
@@ -54,6 +55,133 @@ local function mainPartFrom(inst: Instance, preferred: string?): BasePart?
 	m.Anchored = false
 	m.Parent = nil
 	return m
+end
+
+
+-- Smooth sculpted weapon meshes ----------------------------------------------------------
+-- meshes/GalacticBlasters.glb is imported once in Studio (3D Importer) into ReplicatedStorage.
+-- Each weapon is a child model Gear_<id> made of MeshParts named by colour (gun, steel, ...).
+-- Sizes and positions come from BlasterMeshes, so the importer's own placement doesn't matter.
+local MESH_MATERIAL: { [string]: Enum.Material } = {
+	Handle = Enum.Material.Rubber,
+	white = Enum.Material.Plastic,
+	orange = Enum.Material.Plastic,
+	blue = Enum.Material.Plastic,
+	olive = Enum.Material.Plastic,
+	crimson = Enum.Material.Plastic,
+	rust = Enum.Material.CorrodedMetal,
+}
+
+local function meshSource(gearId: string): Instance?
+	local rs = game:GetService("ReplicatedStorage")
+	local lib = rs:FindFirstChild("GalacticBlasters")
+	local found = lib and lib:FindFirstChild("Gear_" .. gearId, true)
+	return found
+end
+
+local function glowPart(g: any): BasePart
+	local p = Instance.new("Part")
+	if g.shape == "cyl" then
+		p.Shape = Enum.PartType.Cylinder
+	end
+	p.Size = g.size
+	p.Color = g.color
+	p.Material = Enum.Material.Neon
+	p.Transparency = g.transparency
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Massless = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	return p
+end
+
+-- Fills `tool` with the mesh version. Returns the Handle, or nil if the meshes aren't imported.
+local function buildMeshTool(gearId: string, tool: Tool): BasePart?
+	local info = BlasterMeshes.gear[gearId]
+	local src = info and meshSource(gearId)
+	if not (info and src) then
+		return nil
+	end
+	local parts: { [string]: MeshPart } = {}
+	for _, d in src:GetDescendants() do
+		if d:IsA("MeshPart") then
+			-- the importer can add "_1" style suffixes; strip them back to the colour key
+			local key = string.gsub(d.Name, "_%d+$", "")
+			if info.pieces[key] and not parts[key] then
+				parts[key] = d:Clone()
+			end
+		end
+	end
+	local handle = parts.Handle
+	if not handle then
+		return nil
+	end
+	local base = info.handle
+	handle.Name = "Handle"
+	handle.Size = info.pieces.Handle.size
+	handle.CFrame = CFrame.new()
+	handle.Parent = tool
+	local spinner: BasePart? = nil
+	for key, p in parts do
+		local colour = string.gsub(key, "^Spin_", "")
+		p.Color = BlasterMeshes.colors[colour] or p.Color
+		p.Material = MESH_MATERIAL[colour] or Enum.Material.Metal
+		p.TextureID = ""
+		p.CanCollide = false
+		p.CanQuery = false
+		p.Massless = true
+		p.Anchored = false
+		for _, child in p:GetChildren() do
+			if child:IsA("SurfaceAppearance") then
+				child:Destroy()
+			end
+		end
+		if p == handle then
+			continue
+		end
+		local piece = info.pieces[key]
+		p.Size = piece.size
+		p.CFrame = CFrame.new(piece.center - base)
+		p.Name = key
+		if string.sub(key, 1, 5) == "Spin_" and not spinner then
+			-- the barrel drum spins around its own centre line (the barrel axis, -Z)
+			spinner = p
+			p.Name = "Spinner"
+			local turn = CFrame.Angles(0, math.rad(90), 0)
+			local w = Instance.new("Weld")
+			w.Name = "SpinWeld"
+			w.Part0 = handle
+			w.Part1 = p
+			w.C0 = CFrame.new(piece.center - base) * turn
+			w.C1 = turn
+			w.Parent = p
+		end
+		p.Parent = tool
+	end
+	for key, p in parts do
+		if p ~= handle and p ~= spinner then
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = if string.sub(key, 1, 5) == "Spin_" and spinner then spinner else handle
+			w.Part1 = p
+			w.Parent = p
+		end
+	end
+	for _, g in info.glow do
+		local p = glowPart(g)
+		p.Name = "Glow"
+		p.CFrame = CFrame.new(g.pos - base) * CFrame.Angles(math.rad(g.rot.X), math.rad(g.rot.Y), math.rad(g.rot.Z))
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = handle
+		w.Part1 = p
+		w.Parent = p
+		p.Parent = tool
+	end
+	local muzzle = Instance.new("Attachment")
+	muzzle.Name = "Muzzle"
+	muzzle.Position = info.muzzle - base
+	muzzle.Parent = handle
+	return handle
 end
 
 local function part(props: { [string]: any }): Part
@@ -273,6 +401,37 @@ end
 -- Rotation that makes a Roblox cylinder (which points along X) point along Z.
 local CYL = CFrame.Angles(0, math.rad(90), 0)
 
+local function finishTool(gear: any, tool: Tool, handle: BasePart)
+	if gear.kind == "sword" then
+		local blade = nil
+		for _, child in tool:GetChildren() do
+			if child:IsA("BasePart") and child.Material == Enum.Material.Neon and child.Transparency == 0 and (not blade or child.Size.Magnitude > blade.Size.Magnitude) then
+				blade = child
+			end
+		end
+		if blade then
+			blade.Name = "Blade"
+			local light = Instance.new("PointLight")
+			light.Color = gear.bolt
+			light.Range = 10
+			light.Brightness = 3
+			light.Parent = blade
+		end
+		local hum = Instance.new("Sound")
+		hum.Name = "Hum"
+		hum.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+		hum.Volume = 0.4
+		hum.Parent = handle
+	end
+
+	local fire = Instance.new("Sound")
+	fire.Name = "Fire"
+	fire.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+	fire.Volume = 0.35
+	fire.PlaybackSpeed = if gear.kind == "sword" then 0.6 else 1.4
+	fire.Parent = handle
+end
+
 function Models.tool(gearId: string): Tool
 	local gear = GearData.ById[gearId]
 	assert(gear, "unknown gear " .. gearId)
@@ -298,6 +457,12 @@ function Models.tool(gearId: string): Tool
 		fire.SoundId = "rbxasset://sounds/electronicpingshort.wav"
 		fire.Volume = 0.35
 		fire.Parent = customHandle
+		return tool
+	end
+
+	local meshHandle = buildMeshTool(gear.id, tool)
+	if meshHandle then
+		finishTool(gear, tool, meshHandle)
 		return tool
 	end
 
@@ -347,39 +512,11 @@ function Models.tool(gearId: string): Tool
 		p.Parent = tool
 	end
 
-	if gear.kind == "sword" then
-		local blade = nil
-		for _, child in tool:GetChildren() do
-			if child:IsA("BasePart") and child.Material == Enum.Material.Neon then
-				blade = child
-			end
-		end
-		if blade then
-			blade.Name = "Blade"
-			local light = Instance.new("PointLight")
-			light.Color = gear.bolt
-			light.Range = 10
-			light.Brightness = 3
-			light.Parent = blade
-		end
-		local hum = Instance.new("Sound")
-		hum.Name = "Hum"
-		hum.SoundId = "rbxasset://sounds/electronicpingshort.wav"
-		hum.Volume = 0.4
-		hum.Parent = handle
-	end
-
 	local muzzle = Instance.new("Attachment")
 	muzzle.Name = "Muzzle"
 	muzzle.Position = gear.muzzle
 	muzzle.Parent = handle
-
-	local fire = Instance.new("Sound")
-	fire.Name = "Fire"
-	fire.SoundId = "rbxasset://sounds/electronicpingshort.wav"
-	fire.Volume = 0.35
-	fire.PlaybackSpeed = if gear.kind == "sword" then 0.6 else 1.4
-	fire.Parent = handle
+	finishTool(gear, tool, handle)
 	return tool
 end
 

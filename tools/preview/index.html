@@ -17,18 +17,21 @@ const sun2 = new THREE.DirectionalLight(0x88aaff, 0.8); sun2.position.set(4,2,5)
 // backdrop stars
 { const g=new THREE.BufferGeometry(), pts=[]; for(let i=0;i<4000;i++){const v=new THREE.Vector3().randomDirection().multiplyScalar(4000+Math.random()*1000); pts.push(v.x,v.y,v.z);} g.setAttribute('position',new THREE.Float32BufferAttribute(pts,3)); scene.add(new THREE.Points(g,new THREE.PointsMaterial({color:0xffffff,size:2,sizeAttenuation:false}))); }
 const box=new THREE.BoxGeometry(1,1,1), sph=new THREE.SphereGeometry(0.5,32,20), cyl=new THREE.CylinderGeometry(0.5,0.5,1,32); cyl.rotateZ(Math.PI/2);
+const wed=new THREE.BufferGeometry(); { const v=[-.5,-.5,-.5, .5,-.5,-.5, .5,-.5,.5, -.5,-.5,.5, -.5,.5,.5, .5,.5,.5];
+ const idx=[0,2,1, 0,3,2, 3,4,5, 3,5,2, 0,1,5, 0,5,4, 0,4,3, 1,2,5]; wed.setAttribute('position',new THREE.Float32BufferAttribute(v,3)); wed.setIndex(idx); wed.computeVertexNormals(); }
 function addGroup(parts, offset, filter){
   const grp=new THREE.Group();
   for(const p of parts){
     if(filter && !filter(p)) continue;
     let geo=box, s=p.s.slice();
-    if(p.shape==='Ball'){geo=sph; const d=Math.min(...s); s=[d,d,d];}
+    if(p.shape==='Wedge'){geo=wed;}
+    else if(p.shape==='Ball'){geo=sph; const d=Math.min(...s); s=[d,d,d];}
     else if(p.shape==='Cylinder'){geo=cyl; const d=Math.min(s[1],s[2]); s=[s[0],d,d];}
     const col=new THREE.Color(p.c[0],p.c[1],p.c[2]);
     let mat;
     if(p.mat==='Neon') mat=new THREE.MeshBasicMaterial({color:col.clone().multiplyScalar(1.6)});
     else if(p.mat==='ForceField') mat=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.25,depthWrite:false});
-    else mat=new THREE.MeshStandardMaterial({color:col,metalness:p.mat==='Metal'?0.55:0.1,roughness:p.mat==='Metal'?0.35:(p.mat==='Glass'?0.05:0.6)});
+    else mat=new THREE.MeshStandardMaterial({color:col,metalness:p.mat==='Metal'?0.55:0.1,roughness:p.mat==='Metal'?0.35:(p.mat==='Glass'?0.05:0.6),side:THREE.DoubleSide});
     const op = p.mat==='Glass'? Math.min(1-p.t,0.45) : 1-p.t;
     if(op<1){mat.transparent=true; mat.opacity=Math.max(op,0.05); mat.depthWrite=false;}
     if(p.t>=0.99) continue;

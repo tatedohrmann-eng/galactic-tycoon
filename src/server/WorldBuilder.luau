@@ -201,6 +201,17 @@ local function buildHub(folder: Folder): SpawnLocation
 		label(board, "GALACTIC TYCOON", Vector2.new(800, 180), Color3.fromRGB(120, 200, 255), Enum.NormalId.Front)
 	end
 
+	-- Big arches over the hub
+	for i = 0, 2 do
+		local a = i * math.pi / 3
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local arch = CFrame.lookAt(Vector3.zero, dir)
+		for _, sgn in { -1, 1 } do
+			part({ Name = "ArchLeg", Size = Vector3.new(2.5, 34, 2.5), CFrame = arch * CFrame.new(0, 15, sgn * (HUB_RADIUS - 6)) * CFrame.Angles(math.rad(-sgn * 18), 0, 0), Color = Color3.fromRGB(190, 196, 208), Material = Enum.Material.Metal, Parent = hub })
+		end
+		part({ Name = "ArchTop", Size = Vector3.new(2.5, 2.5, (HUB_RADIUS - 6) * 2 - 10), CFrame = arch * CFrame.new(0, 31, 0), Color = Color3.fromRGB(190, 196, 208), Material = Enum.Material.Metal, Parent = hub })
+		part({ Name = "ArchGlow", Size = Vector3.new(0.6, 0.4, (HUB_RADIUS - 6) * 2 - 10), CFrame = arch * CFrame.new(0, 29.6, 0), Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.Neon, CanCollide = false, Parent = hub })
+	end
 	-- Lamp posts around the edge
 	for i = 0, 11 do
 		local a = i * math.pi / 6 + math.pi / 12
@@ -288,6 +299,28 @@ local function buildPlot(folder: Folder, index: number): Plot
 	-- glowing outline so empty bases still look cool
 	for _, e in { { 0, -46.5, 92, 0.4 }, { 0, 46.5, 92, 0.4 }, { -46.5, 0, 0.4, 92 }, { 46.5, 0, 0.4, 92 } } do
 		part({ Name = "Edge", Size = Vector3.new(e[3], 0.3, e[4]), CFrame = cf * CFrame.new(e[1], 0.05, e[2]), Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.Neon, CanCollide = false, Parent = land })
+	end
+	-- faint floor grid
+	for i = -2, 2 do
+		part({ Name = "Grid", Size = Vector3.new(0.25, 0.06, 90), CFrame = cf * CFrame.new(i * 18, 0.03, 0), Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.Neon, Transparency = 0.7, CanCollide = false, Parent = land })
+		part({ Name = "Grid", Size = Vector3.new(90, 0.06, 0.25), CFrame = cf * CFrame.new(0, 0.03, i * 18), Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.Neon, Transparency = 0.7, CanCollide = false, Parent = land })
+	end
+	-- corner pylons with beacon lights, and landing lights along the edge
+	for _, c in { { -48, -48 }, { 48, -48 }, { -48, 48 }, { 48, 48 } } do
+		part({ Name = "Pylon", Size = Vector3.new(3, 10, 3), CFrame = cf * CFrame.new(c[1], 3, c[2]), Color = Color3.fromRGB(46, 50, 60), Material = Enum.Material.Metal, Parent = land })
+		part({ Name = "PylonBand", Size = Vector3.new(3.2, 0.5, 3.2), CFrame = cf * CFrame.new(c[1], 5, c[2]), Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.Neon, Parent = land })
+		part({ Name = "Antenna", Size = Vector3.new(0.4, 14, 0.4), CFrame = cf * CFrame.new(c[1], 15, c[2]), Color = Color3.fromRGB(150, 156, 168), Material = Enum.Material.Metal, Parent = land })
+		local tip = part({ Name = "Beacon", Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), CFrame = cf * CFrame.new(c[1], 22.5, c[2]), Color = Color3.fromRGB(255, 70, 60), Material = Enum.Material.Neon, Parent = land })
+		local l = Instance.new("PointLight")
+		l.Color = Color3.fromRGB(255, 70, 60)
+		l.Range = 18
+		l.Parent = tip
+	end
+	for i = -4, 4 do
+		for _, side in { -47.2, 47.2 } do
+			part({ Name = "EdgeLight", Size = Vector3.new(1.2, 0.4, 1.2), CFrame = cf * CFrame.new(i * 10, 0.1, side), Color = Color3.fromRGB(255, 200, 90), Material = Enum.Material.Neon, Parent = land })
+			part({ Name = "EdgeLight", Size = Vector3.new(1.2, 0.4, 1.2), CFrame = cf * CFrame.new(side, 0.1, i * 10), Color = Color3.fromRGB(255, 200, 90), Material = Enum.Material.Neon, Parent = land })
+		end
 	end
 	-- Asteroid underneath
 	local rng = Random.new(index * 7)

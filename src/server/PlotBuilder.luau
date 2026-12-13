@@ -67,41 +67,90 @@ local CYL_Y = CFrame.Angles(0, 0, math.rad(90)) -- cylinder pointing up
 type Base = (x: number, y: number, z: number) -> CFrame
 local builders: { [string]: (Model, Base, TycoonData.Item, any) -> () } = {}
 
+local function wedge(model: Instance, cf: CFrame, props: { [string]: any }): WedgePart
+	local p = Instance.new("WedgePart")
+	p.Anchored = true
+	p.Material = Enum.Material.Metal
+	p.Color = METAL
+	for k, v in props do
+		(p :: any)[k] = v
+	end
+	p.CFrame = cf
+	p.Parent = model
+	return p
+end
+
+local function deg(x: number, y: number, z: number): CFrame
+	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+end
+
+-- Wall colors per floor: main panel, dark trim
+local WALLS = {
+	{ panel = Color3.fromRGB(214, 218, 226), trim = Color3.fromRGB(58, 64, 76) },
+	{ panel = Color3.fromRGB(242, 242, 246), trim = Color3.fromRGB(30, 32, 38) },
+	{ panel = Color3.fromRGB(38, 34, 42), trim = Color3.fromRGB(18, 16, 22) },
+}
+local HAZARD = Color3.fromRGB(240, 190, 40)
+
 builders.belt = function(model, at, item, theme)
 	local y = floorY(item.floor)
 	local belt = part(model, at(-0.5, y + 2.5, 12), { Name = "Belt", Size = Vector3.new(63, 1, 6), Color = Color3.fromRGB(28, 28, 32), Material = Enum.Material.Fabric })
 	belt:SetAttribute("Speed", 9)
+	-- frame, rollers along the sides and an under-glow
+	part(model, at(-0.5, y + 1.7, 12), { Name = "Frame", Size = Vector3.new(64, 0.6, 7), Color = DARK })
+	part(model, at(-0.5, y + 1.2, 12), { Name = "UnderGlow", Size = Vector3.new(62, 0.2, 5), Color = theme.accent, Material = Enum.Material.Neon, CanCollide = false })
 	for _, z in { 8.75, 15.25 } do
 		part(model, at(-0.5, y + 3.5, z), { Name = "Rail", Size = Vector3.new(63, 1.4, 0.5), Color = LIGHT })
 		part(model, at(-0.5, y + 4.25, z), { Name = "RailGlow", Size = Vector3.new(63, 0.15, 0.55), Color = theme.accent, Material = Enum.Material.Neon, CanCollide = false })
+		for x = -30, 29, 4 do
+			part(model, at(x, y + 2.5, z + (if z < 12 then -0.45 else 0.45)) * CFrame.Angles(0, math.rad(90), 0), { Name = "Roller", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 1.1, 1.1), Color = Color3.fromRGB(90, 94, 104), CanCollide = false })
+		end
 	end
 	for x = -28, 28, 8 do
-		part(model, at(x, y + 1, 12), { Name = "Leg", Size = Vector3.new(1, 2, 5), Color = DARK })
+		part(model, at(x, y + 0.75, 12), { Name = "Leg", Size = Vector3.new(1.2, 1.5, 6), Color = DARK })
 	end
-	-- back stop so pieces don't fall off the start
+	-- hazard stripes on the floor along the belt
+	for x = -31, 31, 2 do
+		for _, z in { 7.6, 16.4 } do
+			part(model, at(x, y + 0.06, z), { Name = "Hazard", Size = Vector3.new(1, 0.1, 0.8), Color = if (x // 2) % 2 == 0 then HAZARD else Color3.fromRGB(25, 25, 25), Material = Enum.Material.SmoothPlastic, CanCollide = false })
+		end
+	end
 	part(model, at(-32.5, y + 4, 12), { Name = "EndCap", Size = Vector3.new(1, 3, 6.5), Color = LIGHT })
 end
 
 builders.collector = function(model, at, item, theme)
 	local y = floorY(item.floor)
-	local body = part(model, at(36.5, y + 5, 12), { Name = "Bay", Size = Vector3.new(7, 10, 11), Color = METAL })
-	part(model, at(36.5, y + 10.5, 12), { Name = "Roof", Size = Vector3.new(8, 1, 12), Color = DARK })
-	local mouth = part(model, at(33, y + 4.5, 12), { Name = "Mouth", Size = Vector3.new(0.4, 4, 6), Color = Color3.fromRGB(10, 10, 14), Material = Enum.Material.Neon, CanCollide = false, Transparency = 0.2 })
-	mouth.Color = theme.accent
+	local w = WALLS[item.floor]
+	part(model, at(37, y + 5, 12), { Name = "Bay", Size = Vector3.new(7, 10, 12), Color = w.trim })
+	wedge(model, at(37, y + 11.5, 12) * deg(0, 90, 0), { Name = "Roof", Size = Vector3.new(12, 3, 7), Color = METAL })
+	for _, z in { 6.2, 17.8 } do
+		part(model, at(33.4, y + 5, z), { Name = "DoorFrame", Size = Vector3.new(1.2, 10, 0.8), Color = LIGHT })
+		part(model, at(33.2, y + 5, z), { Name = "FrameGlow", Size = Vector3.new(0.2, 9, 0.3), Color = theme.accent, Material = Enum.Material.Neon, CanCollide = false })
+	end
+	part(model, at(33.4, y + 9.5, 12), { Name = "DoorTop", Size = Vector3.new(1.2, 1, 12.4), Color = LIGHT })
+	local mouth = part(model, at(33.6, y + 5, 12), { Name = "Mouth", Size = Vector3.new(0.3, 8, 10.6), Color = theme.accent, Material = Enum.Material.Neon, CanCollide = false, Transparency = 0.35 })
+	light(mouth, theme.accent, 16, 2)
+	-- hazard chevrons above the door
+	for i = -2, 2 do
+		part(model, at(33.2, y + 8.6, 12 + i * 2), { Name = "Chevron", Size = Vector3.new(0.2, 0.6, 1), Color = if i % 2 == 0 then HAZARD else Color3.fromRGB(25, 25, 25), Material = Enum.Material.SmoothPlastic, CanCollide = false })
+	end
+	part(model, at(40.6, y + 6, 12) * CYL_Y, { Name = "Exhaust", Shape = Enum.PartType.Cylinder, Size = Vector3.new(12, 1.4, 1.4), Color = METAL })
 	local intake = part(model, at(32.5, y + 4.5, 12), { Name = "Intake", Size = Vector3.new(2, 5, 6), Transparency = 1, CanCollide = false })
 	intake:SetAttribute("Intake", true)
-	local sign = part(model, at(36.5, y + 8, 6.4), { Name = "Sign", Size = Vector3.new(6, 2, 0.2), Color = DARK })
+	local sign = part(model, at(37, y + 10.4, 5.9), { Name = "Sign", Size = Vector3.new(6, 1.4, 0.2), Color = DARK })
 	label(sign, "SHIPPING BAY", theme.accent, Enum.NormalId.Front)
-	local _ = body
 end
 
 builders.collectpad = function(model, at, item, theme)
 	local y = floorY(item.floor)
 	local pad = part(model, at(34, y + 0.2, -6), { Name = "CollectPad", Size = Vector3.new(8, 0.4, 8), Color = Color3.fromRGB(80, 255, 140), Material = Enum.Material.Neon })
 	pad:SetAttribute("CollectPad", true)
+	part(model, at(34, y + 0.15, -6), { Name = "PadRim", Size = Vector3.new(9, 0.3, 9), Color = DARK })
 	light(pad, Color3.fromRGB(80, 255, 140), 14)
-	local screen = part(model, at(34, y + 6, -1.5), { Name = "VaultScreen", Size = Vector3.new(10, 5, 0.5), Color = Color3.fromRGB(14, 16, 22) })
-	part(model, at(34, y + 2, -1.5), { Name = "ScreenPost", Size = Vector3.new(1, 4, 0.5), Color = DARK })
+	local screen = part(model, at(34, y + 6.5, -1.5), { Name = "VaultScreen", Size = Vector3.new(10, 5, 0.5), Color = Color3.fromRGB(14, 16, 22) })
+	part(model, at(34, y + 6.5, -1.2), { Name = "ScreenFrame", Size = Vector3.new(10.8, 5.8, 0.4), Color = METAL })
+	part(model, at(34, y + 3.9, -1.5), { Name = "ScreenGlow", Size = Vector3.new(10, 0.15, 0.55), Color = Color3.fromRGB(80, 255, 140), Material = Enum.Material.Neon, CanCollide = false })
+	part(model, at(34, y + 2, -1.3), { Name = "ScreenPost", Size = Vector3.new(1.2, 4, 0.8), Color = DARK })
 	local l = label(screen, "VAULT\n0", Color3.fromRGB(120, 255, 170), Enum.NormalId.Front, Vector2.new(400, 200))
 	l.Name = "VaultText"
 	local _ = theme
@@ -109,16 +158,25 @@ end
 
 builders.lift = function(model, at, item, theme)
 	local y = floorY(item.floor)
-	local up = part(model, at(-38, y + 0.2, 36), { Name = "LiftUp", Size = Vector3.new(0.4, 7, 7), Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.Neon })
-	up.CFrame = at(-38, y + 0.2, 36) * CYL_Y
+	local up = part(model, at(-38, y + 0.2, 36) * CYL_Y, { Name = "LiftUp", Size = Vector3.new(0.4, 7, 7), Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.Neon })
 	up:SetAttribute("Lift", 1)
+	part(model, at(-38, y + 0.1, 36) * CYL_Y, { Name = "LiftRim", Size = Vector3.new(0.3, 8.4, 8.4), Shape = Enum.PartType.Cylinder, Color = DARK })
 	part(model, at(-38, y + 12, 36) * CYL_Y, { Name = "LiftBeam", Size = Vector3.new(24, 6.5, 6.5), Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.ForceField, CanCollide = false, CanQuery = false, Transparency = 0.3 })
-	local s = part(model, at(-38, y + 8, 40), { Name = "LiftSign", Size = Vector3.new(7, 1.6, 0.2), Color = DARK })
+	-- guide rails around the beam
+	for i = 0, 2 do
+		local a = i * math.pi * 2 / 3 + math.pi / 2
+		part(model, at(-38 + math.cos(a) * 4.2, y + 12, 36 + math.sin(a) * 4.2), { Name = "LiftRail", Size = Vector3.new(0.5, 24, 0.5), Color = LIGHT })
+	end
+	for _, h in { 6, 12, 18 } do
+		part(model, at(-38, y + h, 36) * CYL_Y, { Name = "LiftRing", Size = Vector3.new(0.3, 9, 9), Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(80, 170, 255), Material = Enum.Material.Neon, CanCollide = false, Transparency = 0.5 })
+	end
+	local s = part(model, at(-38, y + 8, 40.5), { Name = "LiftSign", Size = Vector3.new(7, 1.6, 0.2), Color = DARK })
 	label(s, "LIFT UP", Color3.fromRGB(120, 200, 255), Enum.NormalId.Front)
 	if item.floor > 1 then
 		local down = part(model, at(-28, y + 0.2, 36) * CYL_Y, { Name = "LiftDown", Size = Vector3.new(0.4, 6, 6), Shape = Enum.PartType.Cylinder, Color = Color3.fromRGB(255, 170, 60), Material = Enum.Material.Neon })
 		down:SetAttribute("Lift", -1)
-		local s2 = part(model, at(-28, y + 6, 40), { Name = "LiftSign", Size = Vector3.new(7, 1.6, 0.2), Color = DARK })
+		part(model, at(-28, y + 0.1, 36) * CYL_Y, { Name = "LiftRim", Size = Vector3.new(0.3, 7.2, 7.2), Shape = Enum.PartType.Cylinder, Color = DARK })
+		local s2 = part(model, at(-28, y + 6, 40.5), { Name = "LiftSign", Size = Vector3.new(7, 1.6, 0.2), Color = DARK })
 		label(s2, "LIFT DOWN", Color3.fromRGB(255, 190, 90), Enum.NormalId.Front)
 	end
 	local _ = theme
@@ -127,13 +185,29 @@ end
 builders.dropper = function(model, at, item, theme)
 	local y = floorY(item.floor)
 	local x = item.x :: number
-	part(model, at(x, y + 6, 21), { Name = "Body", Size = Vector3.new(5, 12, 5), Color = METAL })
-	part(model, at(x, y + 6, 18.4), { Name = "Stripe", Size = Vector3.new(5.2, 1, 0.3), Color = theme.accent, Material = Enum.Material.Neon })
-	part(model, at(x, y + 11, 16), { Name = "Arm", Size = Vector3.new(3, 2, 8), Color = LIGHT })
-	part(model, at(x, y + 9.3, 12) * CYL_Y, { Name = "Nozzle", Size = Vector3.new(2.4, 2.6, 2.6), Shape = Enum.PartType.Cylinder, Color = DARK })
-	local ring = part(model, at(x, y + 8.1, 12) * CYL_Y, { Name = "NozzleGlow", Size = Vector3.new(0.3, 2.8, 2.8), Shape = Enum.PartType.Cylinder, Color = theme.accent, Material = Enum.Material.Neon })
+	local w = WALLS[item.floor]
+	-- base plinth with hazard trim
+	part(model, at(x, y + 0.5, 21.5), { Name = "Plinth", Size = Vector3.new(6.5, 1, 6.5), Color = DARK })
+	part(model, at(x, y + 1.05, 18.3), { Name = "PlinthStripe", Size = Vector3.new(6.5, 0.1, 0.4), Color = HAZARD, Material = Enum.Material.SmoothPlastic })
+	-- main press body: a tall tank with glowing rings
+	part(model, at(x, y + 6.5, 21.5) * CYL_Y, { Name = "Tank", Shape = Enum.PartType.Cylinder, Size = Vector3.new(10, 4.6, 4.6), Color = w.panel })
+	for _, h in { 3.5, 6.5, 9.5 } do
+		part(model, at(x, y + h, 21.5) * CYL_Y, { Name = "TankRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 4.8, 4.8), Color = theme.accent, Material = Enum.Material.Neon })
+	end
+	part(model, at(x, y + 12, 21.5) * CYL_Y, { Name = "TankCap", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 5, 5), Color = METAL })
+	part(model, at(x, y + 13.2, 21.5), { Name = "TankDome", Shape = Enum.PartType.Ball, Size = Vector3.new(3.2, 3.2, 3.2), Color = METAL })
+	-- arm out over the belt with a piston and nozzle
+	part(model, at(x, y + 11.6, 16.5), { Name = "Arm", Size = Vector3.new(2.6, 1.8, 7), Color = LIGHT })
+	wedge(model, at(x, y + 10.2, 17.5) * deg(180, 0, 0), { Name = "ArmBrace", Size = Vector3.new(2.4, 1.2, 4), Color = METAL })
+	part(model, at(x, y + 10.3, 12) * CYL_Y, { Name = "Piston", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 1.2, 1.2), Color = Color3.fromRGB(170, 174, 182) })
+	part(model, at(x, y + 9.2, 12) * CYL_Y, { Name = "Nozzle", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 2.8, 2.8), Color = DARK })
+	local ring = part(model, at(x, y + 8.4, 12) * CYL_Y, { Name = "NozzleGlow", Size = Vector3.new(0.3, 2.6, 2.6), Shape = Enum.PartType.Cylinder, Color = theme.accent, Material = Enum.Material.Neon })
 	light(ring, theme.accent, 10, 1)
-	local sign = part(model, at(x, y + 9, 18.4), { Name = "Sign", Size = Vector3.new(4.8, 2.2, 0.2), Color = DARK })
+	-- pipes down the back
+	for _, dx in { -1.6, 1.6 } do
+		part(model, at(x + dx, y + 6, 24.2) * CYL_Y, { Name = "Pipe", Shape = Enum.PartType.Cylinder, Size = Vector3.new(11, 0.5, 0.5), Color = METAL })
+	end
+	local sign = part(model, at(x, y + 9.5, 19.15), { Name = "Sign", Size = Vector3.new(3.6, 1.5, 0.2), Color = DARK })
 	label(sign, item.name, Color3.fromRGB(230, 235, 245), Enum.NormalId.Front)
 	model:SetAttribute("DropAt", at(x, y + 7, 12).Position)
 end
@@ -141,10 +215,14 @@ end
 builders.upgrader = function(model, at, item, theme)
 	local y = floorY(item.floor)
 	local x = item.x :: number
-	for _, z in { 7.5, 16.5 } do
-		part(model, at(x, y + 4.5, z), { Name = "Post", Size = Vector3.new(2, 9, 1.2), Color = LIGHT })
+	for _, z in { 7.3, 16.7 } do
+		part(model, at(x, y + 4.5, z), { Name = "Post", Size = Vector3.new(2.4, 9, 1.4), Color = LIGHT })
+		part(model, at(x, y + 4.5, z + (if z < 12 then 0.75 else -0.75)), { Name = "Emitter", Size = Vector3.new(1.2, 6, 0.2), Color = theme.accent, Material = Enum.Material.Neon })
+		part(model, at(x, y + 0.5, z), { Name = "Foot", Size = Vector3.new(3.4, 1, 2.4), Color = DARK })
 	end
-	part(model, at(x, y + 9.5, 12), { Name = "Top", Size = Vector3.new(2.4, 1.2, 10.4), Color = METAL })
+	part(model, at(x, y + 9.6, 12), { Name = "Top", Size = Vector3.new(2.8, 1.4, 11), Color = METAL })
+	wedge(model, at(x - 2.2, y + 9.6, 12) * deg(0, 90, 0), { Name = "TopSlope", Size = Vector3.new(11, 1.4, 1.6), Color = METAL })
+	wedge(model, at(x + 2.2, y + 9.6, 12) * deg(0, -90, 0), { Name = "TopSlope", Size = Vector3.new(11, 1.4, 1.6), Color = METAL })
 	local scan = part(model, at(x, y + 5, 12), { Name = "Scanner", Size = Vector3.new(0.6, 4.5, 6), Color = theme.accent, Material = Enum.Material.Neon, Transparency = 0.45, CanCollide = false })
 	scan:SetAttribute("Upgrader", item.id)
 	light(scan, theme.accent, 12)
@@ -157,31 +235,58 @@ builders.beltboost = function(model, at, item, theme)
 	for x = -26, 28, 6 do
 		part(model, at(x, y + 3.05, 12), { Name = "Chevron", Size = Vector3.new(1, 0.1, 4), Color = theme.accent, Material = Enum.Material.Neon, CanCollide = false })
 	end
-	part(model, at(-34.5, y + 3, 12), { Name = "Motor", Size = Vector3.new(3, 5, 7), Color = Color3.fromRGB(230, 130, 40) })
+	part(model, at(-34.8, y + 3, 12), { Name = "Motor", Size = Vector3.new(3, 5, 7), Color = Color3.fromRGB(230, 130, 40) })
+	part(model, at(-34.8, y + 3, 12) * CFrame.Angles(0, math.rad(90), 0), { Name = "Flywheel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(7.6, 3.6, 3.6), Color = DARK })
+	part(model, at(-36.4, y + 3, 12), { Name = "MotorGlow", Size = Vector3.new(0.2, 3, 5), Color = theme.accent, Material = Enum.Material.Neon })
 end
 
 builders.wall = function(model, at, item, theme)
 	local y = floorY(item.floor)
 	local h = Config.FloorHeight - 2
 	local which = (item :: any).which
-	local function wallSegment(cx: number, cz: number, sx: number, sz: number)
-		part(model, at(cx, y + 4.5, cz), { Name = "Wall", Size = Vector3.new(sx, 9, sz), Color = Color3.fromRGB(200, 204, 212), Material = Enum.Material.SmoothPlastic })
-		part(model, at(cx, y + 12, cz), { Name = "Window", Size = Vector3.new(math.max(sx, 0.4), 6, math.max(sz, 0.4)), Color = Color3.fromRGB(120, 170, 220), Material = Enum.Material.Glass, Transparency = 0.6 })
-		part(model, at(cx, y + 15 + (h - 15) / 2, cz), { Name = "Wall", Size = Vector3.new(sx, h - 15, sz), Color = Color3.fromRGB(200, 204, 212), Material = Enum.Material.SmoothPlastic })
-		part(model, at(cx, y + 9.1, cz), { Name = "Trim", Size = Vector3.new(sx + 0.2, 0.3, sz + 0.2), Color = theme.accent, Material = Enum.Material.Neon, CanCollide = false })
+	local w = WALLS[item.floor]
+	-- One wall run: dark skirt, panels, a framed window band, a glowing accent line and ribs.
+	local function wallSegment(cx: number, cz: number, length: number, alongX: boolean)
+		local function size(l: number, height: number, thick: number): Vector3
+			return if alongX then Vector3.new(l, height, thick) else Vector3.new(thick, height, l)
+		end
+		local function off(t: number): (number, number)
+			if alongX then
+				return cx + t, cz
+			end
+			return cx, cz + t
+		end
+		part(model, at(cx, y + 1.5, cz), { Name = "Skirt", Size = size(length, 3, 1.4), Color = w.trim })
+		part(model, at(cx, y + 6, cz), { Name = "Wall", Size = size(length, 6, 1), Color = w.panel, Material = Enum.Material.SmoothPlastic })
+		part(model, at(cx, y + 9.2, cz), { Name = "Accent", Size = size(length, 0.35, 1.15), Color = theme.accent, Material = Enum.Material.Neon, CanCollide = false })
+		part(model, at(cx, y + 12.5, cz), { Name = "Window", Size = size(length, 6, 0.4), Color = Color3.fromRGB(110, 160, 220), Material = Enum.Material.Glass, Transparency = 0.6 })
+		part(model, at(cx, y + 9.6, cz), { Name = "Sill", Size = size(length, 0.6, 1.3), Color = w.trim })
+		part(model, at(cx, y + 15.8, cz), { Name = "Lintel", Size = size(length, 0.6, 1.3), Color = w.trim })
+		part(model, at(cx, y + 16 + (h - 16) / 2, cz), { Name = "Wall", Size = size(length, h - 16, 1), Color = w.panel, Material = Enum.Material.SmoothPlastic })
+		part(model, at(cx, y + h - 0.4, cz), { Name = "Cap", Size = size(length, 0.8, 1.5), Color = w.trim })
+		-- ribs (pillars) every ~11 studs
+		local count = math.max(1, math.floor(length / 11))
+		for i = 0, count do
+			local t = -length / 2 + i * (length / count)
+			local rx, rz = off(t)
+			part(model, at(rx, y + h / 2, rz), { Name = "Rib", Size = size(1.2, h, 1.8), Color = w.trim })
+			part(model, at(rx, y + 4, rz), { Name = "RibLight", Size = size(0.4, 1.2, 1.9), Color = theme.accent, Material = Enum.Material.Neon, CanCollide = false })
+		end
 	end
 	if which == "back" then
-		wallSegment(0, 45, 92, 1)
+		wallSegment(0, 45, 92, true)
 	elseif which == "sides" then
-		wallSegment(-45.5, 0, 1, 90)
-		wallSegment(45.5, 0, 1, 90)
+		wallSegment(-45.5, 0, 90, false)
+		wallSegment(45.5, 0, 90, false)
 	elseif which == "front" then
 		if item.floor == 1 then
-			wallSegment(-26.5, -45, 39, 1)
-			wallSegment(26.5, -45, 39, 1)
-			part(model, at(0, y + h - 2, -45), { Name = "Lintel", Size = Vector3.new(14, 4, 1), Color = Color3.fromRGB(200, 204, 212), Material = Enum.Material.SmoothPlastic })
+			wallSegment(-26.5, -45, 39, true)
+			wallSegment(26.5, -45, 39, true)
+			part(model, at(0, y + h - 2, -45), { Name = "Lintel", Size = Vector3.new(14, 4, 1.4), Color = w.trim })
+			local doorSign = part(model, at(0, y + h - 2, -45.8), { Name = "DoorSign", Size = Vector3.new(12, 2.4, 0.2), Color = DARK })
+			label(doorSign, TycoonData.Floors[1].name:upper(), theme.accent, Enum.NormalId.Front, Vector2.new(600, 110))
 		else
-			wallSegment(0, -45, 92, 1)
+			wallSegment(0, -45, 92, true)
 		end
 	end
 end
@@ -210,6 +315,11 @@ builders.deck = function(model, at, item, theme)
 	part(model, at(0, y - 2.2, 0), { Name = "DeckUnder", Size = Vector3.new(92, 0.4, 92), Color = DARK })
 	for _, e in { { 0, -46.2, 92, 0.4 }, { 0, 46.2, 92, 0.4 }, { -46.2, 0, 0.4, 92 }, { 46.2, 0, 0.4, 92 } } do
 		part(model, at(e[1], y - 1, e[2]), { Name = "DeckEdge", Size = Vector3.new(e[3], 2.1, e[4]), Color = ft.accent, Material = Enum.Material.Neon, CanCollide = false })
+	end
+	-- faint grid lines on the floor
+	for i = -2, 2 do
+		part(model, at(i * 18, y + 0.03, 0), { Name = "Grid", Size = Vector3.new(0.25, 0.06, 90), Color = ft.accent, Material = Enum.Material.Neon, Transparency = 0.7, CanCollide = false })
+		part(model, at(0, y + 0.03, i * 18), { Name = "Grid", Size = Vector3.new(90, 0.06, 0.25), Color = ft.accent, Material = Enum.Material.Neon, Transparency = 0.7, CanCollide = false })
 	end
 	-- corner pillars holding it up
 	for _, c in { { -44, -44 }, { 44, -44 }, { -44, 44 }, { 44, 44 } } do

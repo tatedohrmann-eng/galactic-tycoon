@@ -101,5 +101,9 @@ src/
     Combat.luau        firing, sword swings, rocket pack flying
 ```
 
+**Use your own 3D models:** import a model in Studio, put it in `ReplicatedStorage > CustomModels`
+and name it `Gear_<id>` (like `Gear_RotaryCannon`), `Armor_<floor>_<piece>` (like `Armor_2_helmet`),
+`Voidsteel` or `RocketPack`. The game uses it instead of the built-in block version.
+
 **Add a blaster:** copy a block in `GearData.luau`, change the id, stats, price and parts.
 **Add a base button:** copy a line in `TycoonData.luau`.

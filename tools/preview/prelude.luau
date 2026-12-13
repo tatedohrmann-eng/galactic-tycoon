@@ -146,7 +146,7 @@ local Inst = {}
 local instanceMeta
 local function newInstance(className)
 	local raw = { ClassName = className, Name = className, _children = {}, _attrs = {}, _props = {} }
-	if className == "Part" or className == "Seat" or className == "SpawnLocation" then
+	if className == "Part" or className == "Seat" or className == "SpawnLocation" or className == "WedgePart" then
 		raw._props.Size = vec(4, 1, 2)
 		raw._props.CFrame = cf(0, 0, 0)
 		raw._props.Color = Color3.fromRGB(163, 162, 165)
@@ -221,7 +221,7 @@ Inst.FindFirstChildWhichIsA = function(self, cls, rec)
 	return nil
 end
 function Inst.IsA(self, cls)
-	if cls == "BasePart" then return self.ClassName == "Part" or self.ClassName == "Seat" or self.ClassName == "SpawnLocation" end
+	if cls == "BasePart" then return self.ClassName == "Part" or self.ClassName == "Seat" or self.ClassName == "SpawnLocation" or self.ClassName == "WedgePart" end
 	return self.ClassName == cls
 end
 function Inst.Destroy(self) self.Parent = nil end
@@ -263,7 +263,7 @@ function dumpParts(root, label)
 			table.insert(out, string.format(
 				'{"m":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],"p":[%.3f,%.3f,%.3f],"s":[%.3f,%.3f,%.3f],"c":[%.3f,%.3f,%.3f],"t":%.2f,"mat":"%s","shape":"%s"}',
 				c.m[1], c.m[2], c.m[3], c.m[4], c.m[5], c.m[6], c.m[7], c.m[8], c.m[9],
-				c.x, c.y, c.z, s.X, s.Y, s.Z, col.R, col.G, col.B, p.Transparency or 0, tostring(p.Material), tostring(p.Shape)))
+				c.x, c.y, c.z, s.X, s.Y, s.Z, col.R, col.G, col.B, p.Transparency or 0, tostring(p.Material), if p.ClassName == "WedgePart" then "Wedge" else tostring(p.Shape)))
 		end
 	end
 	print("@@" .. label .. "@@[" .. table.concat(out, ",") .. "]")

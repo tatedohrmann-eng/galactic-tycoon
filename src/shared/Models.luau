@@ -7,6 +7,55 @@ local TycoonData = require(script.Parent.TycoonData)
 
 local Models = {}
 
+-- Your own 3D models ---------------------------------------------------------------------
+-- Import a model in Studio, put it in ReplicatedStorage > CustomModels and give it one of
+-- these names, and the game uses it instead of the built-in block version:
+--   Armor_1_helmet, Armor_1_chest, Armor_1_gauntlet, Armor_1_pack (and Armor_2_..., Armor_3_...)
+--   Voidsteel, RocketPack, Gear_<id> (for example Gear_RotaryCannon, Gear_PlasmaSword)
+-- Blasters point along -Z (the model's front) and are held by the part named "Handle"
+-- (or the model's PrimaryPart). Turn the model in Studio so its front faces the blue arrow.
+local function customModel(name: string): Instance?
+	local folder = game:GetService("ReplicatedStorage"):FindFirstChild("CustomModels")
+	local found = folder and folder:FindFirstChild(name)
+	return found and found:Clone()
+end
+
+-- Turns a custom model into one main part with every other part welded on.
+local function mainPartFrom(inst: Instance, preferred: string?): BasePart?
+	if inst:IsA("BasePart") then
+		return inst
+	end
+	local main: BasePart? = nil
+	if preferred then
+		main = inst:FindFirstChild(preferred, true) :: BasePart?
+	end
+	if not main and inst:IsA("Model") then
+		main = inst.PrimaryPart
+	end
+	if not main then
+		main = inst:FindFirstChildWhichIsA("BasePart", true)
+	end
+	if not main then
+		return nil
+	end
+	local m = main :: BasePart
+	for _, d in inst:GetDescendants() do
+		if d:IsA("BasePart") and d ~= m then
+			d.Anchored = false
+			d.CanCollide = false
+			d.Massless = true
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = m
+			w.Part1 = d
+			w.Parent = d
+			d.Parent = m
+		end
+	end
+	m.Anchored = false
+	m.Parent = nil
+	return m
+end
+
 local function part(props: { [string]: any }): Part
 	local p = Instance.new("Part")
 	p.TopSurface = Enum.SurfaceType.Smooth
@@ -34,70 +83,149 @@ end
 
 -- Armor pieces ------------------------------------------------------------------------
 
+local CYL_Y = CFrame.Angles(0, 0, math.rad(90)) -- turn a cylinder so it points up
+local CYL_Z = CFrame.Angles(0, math.rad(90), 0) -- turn a cylinder so it points forward/back
+local function deg(x: number, y: number, z: number): CFrame
+	return CFrame.Angles(math.rad(x), math.rad(y), math.rad(z))
+end
+
+-- shape: "block", "ball", "cyl" (along X unless rotated), "wedge"
+local function shaped(shape: string, size: Vector3, color: Color3, mat: Enum.Material): BasePart
+	local p: BasePart
+	if shape == "wedge" then
+		p = Instance.new("WedgePart")
+	else
+		p = Instance.new("Part")
+		if shape == "ball" then
+			(p :: Part).Shape = Enum.PartType.Ball
+		elseif shape == "cyl" then
+			(p :: Part).Shape = Enum.PartType.Cylinder
+		end
+	end
+	p.Size = size
+	p.Color = color
+	p.Material = mat
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	return p
+end
+
 function Models.armorPiece(floor: number, piece: string): Part
-	local style = TycoonData.Floors[floor].armor
+	local custom = customModel("Armor_" .. floor .. "_" .. piece)
+	local customMain = custom and mainPartFrom(custom)
+	if customMain then
+		customMain.Name = "Armor"
+		return customMain :: any
+	end
+	local theme = TycoonData.Floors[floor]
+	local style = theme.armor
 	local base, trim, visor, mat = style.base, style.trim, style.visor, style.material
+	local accent = theme.accent
+	local grey = Color3.fromRGB(120, 124, 132)
 	local main: Part
-	local function d(props: { [string]: any }, offset: CFrame)
-		local p = part(props)
-		p.Material = props.Material or mat
-		attach(main, p, offset)
-		return p
+	local function d(shape: string, size: Vector3, offset: CFrame, color: Color3, m: Enum.Material?)
+		attach(main, shaped(shape, size, color, m or mat), offset)
+	end
+	local function glow(shape: string, size: Vector3, offset: CFrame, color: Color3)
+		attach(main, shaped(shape, size, color, Enum.Material.Neon), offset)
 	end
 
 	if piece == "helmet" then
+		main = shaped("ball", Vector3.new(1.7, 1.7, 1.7), base, mat) :: Part
 		if floor == 1 then
-			-- Legion: boxy helmet, wide dark visor band, colored crest and ear pods
-			main = part({ Size = Vector3.new(1.5, 1.5, 1.6), Color = base })
-			main.Material = mat
-			d({ Size = Vector3.new(1.54, 0.32, 0.3), Color = visor }, CFrame.new(0, 0.15, -0.7))
-			d({ Size = Vector3.new(0.25, 0.25, 1.4), Color = trim }, CFrame.new(0, 0.8, 0.05))
-			d({ Size = Vector3.new(0.2, 0.6, 0.6), Color = trim, Shape = Enum.PartType.Cylinder }, CFrame.new(0.78, 0, 0))
-			d({ Size = Vector3.new(0.2, 0.6, 0.6), Color = trim, Shape = Enum.PartType.Cylinder }, CFrame.new(-0.78, 0, 0))
-			d({ Size = Vector3.new(0.9, 0.3, 0.3), Color = Color3.fromRGB(120, 124, 132) }, CFrame.new(0, -0.5, -0.72))
+			-- Legion: rounded dome, wrap-around visor band, orange crest, ear pods with an antenna
+			d("cyl", Vector3.new(0.8, 1.62, 1.62), CFrame.new(0, -0.45, 0) * CYL_Y, base)
+			d("block", Vector3.new(0.8, 0.3, 0.3), CFrame.new(0, 0.08, -0.78), visor, Enum.Material.Glass)
+			d("block", Vector3.new(0.55, 0.3, 0.3), CFrame.new(-0.56, 0.08, -0.56) * deg(0, -40, 0), visor, Enum.Material.Glass)
+			d("block", Vector3.new(0.55, 0.3, 0.3), CFrame.new(0.56, 0.08, -0.56) * deg(0, 40, 0), visor, Enum.Material.Glass)
+			d("block", Vector3.new(0.16, 0.3, 1.3), CFrame.new(0, 0.86, 0.05), trim)
+			for _, x in { -0.86, 0.86 } do
+				d("cyl", Vector3.new(0.22, 0.62, 0.62), CFrame.new(x, -0.05, 0.05), trim)
+				d("cyl", Vector3.new(0.24, 0.3, 0.3), CFrame.new(x * 1.04, -0.05, 0.05), grey, Enum.Material.Metal)
+			end
+			d("cyl", Vector3.new(0.9, 0.06, 0.06), CFrame.new(-0.95, 0.45, 0.1) * CYL_Y, grey, Enum.Material.Metal)
+			d("block", Vector3.new(0.7, 0.32, 0.25), CFrame.new(0, -0.55, -0.72), grey, Enum.Material.Metal)
+			for _, x in { -0.2, 0, 0.2 } do
+				d("block", Vector3.new(0.06, 0.24, 0.05), CFrame.new(x, -0.55, -0.86), visor)
+			end
+			d("block", Vector3.new(1.0, 0.1, 0.4), CFrame.new(0, -0.32, -0.62) * deg(20, 0, 0), trim)
 		elseif floor == 2 then
-			-- Dominion: round helmet, two big dark lenses and a grille
-			main = part({ Size = Vector3.new(1.7, 1.7, 1.7), Color = base, Shape = Enum.PartType.Ball })
-			main.Material = mat
-			d({ Size = Vector3.new(0.5, 0.5, 0.5), Color = visor, Shape = Enum.PartType.Ball }, CFrame.new(0.35, 0.15, -0.65))
-			d({ Size = Vector3.new(0.5, 0.5, 0.5), Color = visor, Shape = Enum.PartType.Ball }, CFrame.new(-0.35, 0.15, -0.65))
-			d({ Size = Vector3.new(0.7, 0.35, 0.3), Color = trim }, CFrame.new(0, -0.45, -0.7))
-			d({ Size = Vector3.new(1.75, 0.12, 0.5), Color = trim }, CFrame.new(0, 0.55, 0.2))
+			-- Dominion: smooth dome, brow ridge, big dark eye lenses, grille "mouth" with breather tubes
+			d("cyl", Vector3.new(0.25, 1.9, 1.9), CFrame.new(0, -0.72, 0.05) * CYL_Y, base)
+			d("block", Vector3.new(1.3, 0.16, 0.35), CFrame.new(0, 0.38, -0.66) * deg(-15, 0, 0), base)
+			for _, x in { -0.34, 0.34 } do
+				d("ball", Vector3.new(0.52, 0.52, 0.52), CFrame.new(x, 0.1, -0.68), visor, Enum.Material.Glass)
+				d("cyl", Vector3.new(0.35, 0.22, 0.22), CFrame.new(x * 1.25, -0.5, -0.58) * CYL_Z * deg(0, 0, 0), trim)
+				d("cyl", Vector3.new(0.1, 0.42, 0.42), CFrame.new(x * 2.45, -0.05, 0), trim)
+			end
+			d("block", Vector3.new(0.62, 0.38, 0.3), CFrame.new(0, -0.42, -0.74), base)
+			for _, x in { -0.18, -0.06, 0.06, 0.18 } do
+				d("block", Vector3.new(0.05, 0.3, 0.05), CFrame.new(x, -0.42, -0.9), trim)
+			end
+			d("block", Vector3.new(0.12, 0.5, 1.5), CFrame.new(-0.82, 0.05, 0.05), trim)
+			d("block", Vector3.new(0.12, 0.5, 1.5), CFrame.new(0.82, 0.05, 0.05), trim)
 		else
-			-- Eclipse: tall angular helmet, glowing red slit, crest fin
-			main = part({ Size = Vector3.new(1.45, 1.8, 1.6), Color = base })
-			main.Material = mat
-			d({ Size = Vector3.new(1.0, 0.16, 0.2), Color = visor, Material = Enum.Material.Neon }, CFrame.new(0, 0.25, -0.78))
-			d({ Size = Vector3.new(0.18, 0.5, 1.5), Color = trim }, CFrame.new(0, 1.1, 0.05))
-			d({ Size = Vector3.new(1.0, 0.6, 0.3), Color = trim }, CFrame.new(0, -0.6, -0.72) * CFrame.Angles(math.rad(-15), 0, 0))
+			-- Eclipse: dark dome, angular faceplate, glowing red slit, swept-back fins and crest
+			d("block", Vector3.new(1.2, 1.0, 0.3), CFrame.new(0, -0.1, -0.74), base)
+			glow("block", Vector3.new(1.0, 0.12, 0.1), CFrame.new(0, 0.15, -0.92), visor)
+			d("wedge", Vector3.new(0.5, 0.55, 0.5), CFrame.new(-0.4, -0.5, -0.78) * deg(0, 180, 0) * deg(180, 0, 0), trim)
+			d("wedge", Vector3.new(0.5, 0.55, 0.5), CFrame.new(0.4, -0.5, -0.78) * deg(0, 180, 0) * deg(180, 0, 0), trim)
+			d("wedge", Vector3.new(0.14, 0.6, 1.4), CFrame.new(0, 0.95, 0.15), trim)
+			for _, x in { -0.85, 0.85 } do
+				d("wedge", Vector3.new(0.12, 0.5, 1.1), CFrame.new(x, 0.2, 0.35) * deg(0, 0, if x < 0 then 25 else -25), trim)
+			end
+			d("cyl", Vector3.new(0.25, 1.8, 1.8), CFrame.new(0, -0.72, 0.05) * CYL_Y, base)
 		end
 	elseif piece == "chest" then
-		main = part({ Size = Vector3.new(2, 2, 0.8), Color = base })
-		main.Material = mat
-		d({ Size = Vector3.new(2.04, 0.3, 0.84), Color = trim }, CFrame.new(0, -0.7, 0))
-		d({ Size = Vector3.new(1.2, 0.8, 0.2), Color = base }, CFrame.new(0, 0.4, -0.48))
-		if floor == 3 then
-			d({ Size = Vector3.new(0.3, 0.3, 0.1), Color = visor, Material = Enum.Material.Neon }, CFrame.new(0, 0.4, -0.6))
-		else
-			d({ Size = Vector3.new(0.5, 0.25, 0.1), Color = trim }, CFrame.new(-0.5, 0.6, -0.6))
+		main = shaped("block", Vector3.new(1.9, 1.9, 0.8), base, mat) :: Part
+		for _, x in { -1.05, 1.05 } do
+			d("ball", Vector3.new(0.95, 0.95, 0.95), CFrame.new(x, 0.6, 0), if floor == 2 then base else trim)
 		end
+		d("cyl", Vector3.new(0.35, 0.9, 0.9), CFrame.new(0, 1.0, 0) * CYL_Y, grey, Enum.Material.Metal)
+		d("wedge", Vector3.new(1.7, 0.5, 0.25), CFrame.new(0, 0.55, -0.5), base)
+		for row = 0, 1 do
+			for col = -1, 1 do
+				d("block", Vector3.new(0.45, 0.3, 0.12), CFrame.new(col * 0.5, -0.15 - row * 0.38, -0.44), if floor == 3 then trim else base)
+			end
+		end
+		d("block", Vector3.new(1.95, 0.25, 0.86), CFrame.new(0, -0.85, 0), trim)
+		d("cyl", Vector3.new(0.08, 0.36, 0.36), CFrame.new(0, 0.6, -0.64) * CYL_Z, grey, Enum.Material.Metal)
+		glow("cyl", Vector3.new(0.1, 0.22, 0.22), CFrame.new(0, 0.6, -0.68) * CYL_Z, accent)
 	elseif piece == "gauntlet" then
-		main = part({ Size = Vector3.new(1.6, 0.9, 0.9), Color = base, Shape = Enum.PartType.Cylinder })
-		main.Material = mat
-		d({ Size = Vector3.new(0.25, 1.0, 1.0), Color = trim, Shape = Enum.PartType.Cylinder }, CFrame.new(0.5, 0, 0))
-		d({ Size = Vector3.new(0.6, 0.3, 0.4), Color = visor }, CFrame.new(-0.2, 0.45, 0))
+		main = shaped("cyl", Vector3.new(1.6, 0.85, 0.85), base, mat) :: Part
+		d("cyl", Vector3.new(0.22, 1.0, 1.0), CFrame.new(0.55, 0, 0), trim)
+		d("cyl", Vector3.new(0.18, 0.95, 0.95), CFrame.new(-0.7, 0, 0), grey, Enum.Material.Metal)
+		d("block", Vector3.new(0.5, 0.55, 0.75), CFrame.new(-0.95, 0, 0), base)
+		for _, z in { -0.24, 0, 0.24 } do
+			d("block", Vector3.new(0.2, 0.18, 0.18), CFrame.new(-1.2, 0.18, z), trim)
+		end
+		d("wedge", Vector3.new(0.5, 0.25, 0.9), CFrame.new(0.1, 0.48, 0) * deg(0, 90, 0), trim)
+		d("block", Vector3.new(0.6, 0.12, 0.35), CFrame.new(-0.15, 0.45, 0), visor)
+		glow("block", Vector3.new(0.12, 0.06, 0.12), CFrame.new(-0.3, 0.52, 0), accent)
 	else -- pack
-		main = part({ Size = Vector3.new(1.4, 1.6, 0.8), Color = base })
-		main.Material = mat
-		d({ Size = Vector3.new(1.0, 0.45, 0.45), Color = trim, Shape = Enum.PartType.Cylinder }, CFrame.new(0.45, -0.3, 0.5) * CFrame.Angles(0, 0, math.rad(90)))
-		d({ Size = Vector3.new(1.0, 0.45, 0.45), Color = trim, Shape = Enum.PartType.Cylinder }, CFrame.new(-0.45, -0.3, 0.5) * CFrame.Angles(0, 0, math.rad(90)))
-		d({ Size = Vector3.new(1.0, 0.25, 0.1), Color = visor }, CFrame.new(0, 0.5, -0.45))
+		main = shaped("block", Vector3.new(1.4, 1.6, 0.7), base, mat) :: Part
+		for _, x in { -0.45, 0.45 } do
+			d("cyl", Vector3.new(1.3, 0.5, 0.5), CFrame.new(x, -0.1, 0.45) * CYL_Y, trim)
+			d("cyl", Vector3.new(0.3, 0.55, 0.55), CFrame.new(x, -0.85, 0.45) * CYL_Y, grey, Enum.Material.Metal)
+			d("ball", Vector3.new(0.5, 0.5, 0.5), CFrame.new(x, 0.55, 0.45), trim)
+		end
+		d("block", Vector3.new(1.0, 0.3, 0.12), CFrame.new(0, 0.5, -0.38), visor)
+		glow("block", Vector3.new(0.25, 0.1, 0.05), CFrame.new(-0.25, 0.5, -0.45), accent)
+		for _, y in { -0.1, -0.3, -0.5 } do
+			d("block", Vector3.new(0.9, 0.06, 0.06), CFrame.new(0, y, -0.37), grey, Enum.Material.Metal)
+		end
 	end
 	main.Name = "Armor"
 	return main
 end
 
 function Models.voidsteelIngot(): Part
+	local custom = customModel("Voidsteel")
+	local customMain = custom and mainPartFrom(custom)
+	if customMain then
+		customMain.Name = "Voidsteel"
+		return customMain :: any
+	end
 	local main = part({
 		Name = "Voidsteel",
 		Size = Vector3.new(1.6, 0.6, 0.9),
@@ -119,19 +247,26 @@ end
 
 -- Tools --------------------------------------------------------------------------------
 
-local function specPart(spec: GearData.PartSpec): Part
-	local p = part({
-		Size = spec.size,
-		Color = spec.color,
-		Material = spec.material or Enum.Material.Metal,
-		CanCollide = false,
-		Massless = true,
-	})
-	if spec.shape == "ball" then
-		p.Shape = Enum.PartType.Ball
-	elseif spec.shape == "cyl" then
-		p.Shape = Enum.PartType.Cylinder
+local function specPart(spec: GearData.PartSpec): BasePart
+	local p: BasePart
+	if spec.shape == "wedge" then
+		p = Instance.new("WedgePart")
+	else
+		p = Instance.new("Part")
+		if spec.shape == "ball" then
+			(p :: Part).Shape = Enum.PartType.Ball
+		elseif spec.shape == "cyl" then
+			(p :: Part).Shape = Enum.PartType.Cylinder
+		end
 	end
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Size = spec.size
+	p.Color = spec.color
+	p.Material = spec.material or Enum.Material.Metal
+	p.Transparency = (spec :: any).transparency or 0
+	p.CanCollide = false
+	p.Massless = true
 	return p
 end
 
@@ -148,6 +283,24 @@ function Models.tool(gearId: string): Tool
 	tool.RequiresHandle = true
 	tool:SetAttribute("GearId", gear.id)
 
+	local custom = customModel("Gear_" .. gear.id)
+	local customHandle = custom and mainPartFrom(custom, "Handle")
+	if customHandle then
+		customHandle.Name = "Handle"
+		customHandle.Parent = tool
+		local muzzle = Instance.new("Attachment")
+		muzzle.Name = "Muzzle"
+		-- front tip of the model's bounding box
+		muzzle.Position = Vector3.new(0, 0, -customHandle.Size.Z / 2)
+		muzzle.Parent = customHandle
+		local fire = Instance.new("Sound")
+		fire.Name = "Fire"
+		fire.SoundId = "rbxasset://sounds/electronicpingshort.wav"
+		fire.Volume = 0.35
+		fire.Parent = customHandle
+		return tool
+	end
+
 	local handle = specPart(gear.parts[1])
 	handle.Name = "Handle"
 	handle.CFrame = CFrame.new()
@@ -158,6 +311,9 @@ function Models.tool(gearId: string): Tool
 		local p = specPart(spec)
 		p.Name = if spec.spin then "Spinner" else "Part"
 		local offset = CFrame.new(spec.pos)
+		if spec.rot then
+			offset *= CFrame.Angles(math.rad(spec.rot.X), math.rad(spec.rot.Y), math.rad(spec.rot.Z))
+		end
 		if spec.shape == "cyl" then
 			offset *= CYL
 		end
@@ -229,6 +385,23 @@ end
 
 -- Rocket pack worn on the back. Returns the main part (weld it to the torso).
 function Models.rocketPack(): Part
+	local custom = customModel("RocketPack")
+	local customMain = custom and mainPartFrom(custom)
+	if customMain then
+		customMain.Name = "RocketPack"
+		customMain.CanCollide = false
+		customMain.Massless = true
+		local att = Instance.new("ParticleEmitter")
+		att.Name = "Flame"
+		att.Texture = "rbxasset://textures/particles/fire_main.dds"
+		att.EmissionDirection = Enum.NormalId.Bottom
+		att.Speed = NumberRange.new(12, 16)
+		att.Lifetime = NumberRange.new(0.2, 0.35)
+		att.Rate = 80
+		att.Enabled = false
+		att.Parent = customMain
+		return customMain :: any
+	end
 	local main = part({ Name = "RocketPack", Size = Vector3.new(1.4, 1.6, 0.6), Color = Color3.fromRGB(90, 110, 80), Material = Enum.Material.Metal, CanCollide = false, Massless = true })
 	local function d(props: { [string]: any }, offset: CFrame): Part
 		local p = part(props)
